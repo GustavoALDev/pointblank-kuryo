@@ -110,7 +110,7 @@ namespace PBKuryoLauncher
             _banner.Size = new Size(460, 185);
             _banner.SizeMode = PictureBoxSizeMode.Zoom;
             _banner.BackColor = Color.FromArgb(8, 10, 15);
-            Image bannerImg = LoadEmbeddedImage("kuryo-bg.jpg");
+            Image bannerImg = LoadBannerFromDisk(Path.Combine(_baseDir, "launcher-bg.jpg"));
             if (bannerImg != null)
             {
                 _banner.Image = bannerImg;
@@ -249,17 +249,14 @@ namespace PBKuryoLauncher
             return lnk;
         }
 
-        private static Image LoadEmbeddedImage(string resourceName)
+        private static Image LoadBannerFromDisk(string path)
         {
             try
             {
-                Assembly asm = Assembly.GetExecutingAssembly();
-                using (Stream stream = asm.GetManifestResourceStream(resourceName))
+                if (File.Exists(path))
                 {
-                    if (stream != null)
-                    {
-                        return Image.FromStream(stream);
-                    }
+                    byte[] data = File.ReadAllBytes(path);
+                    return Image.FromStream(new MemoryStream(data));
                 }
             }
             catch
@@ -271,8 +268,7 @@ namespace PBKuryoLauncher
 
         private string GetSavedUserPath()
         {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            return Path.Combine(Path.Combine(appData, "PBKuryo"), "last_user.txt");
+            return Path.Combine(_baseDir, "last_user.txt");
         }
 
         private void LoadSavedUsername()
