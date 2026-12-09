@@ -33,9 +33,10 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
+  const host = config.get<string>('HOST', '127.0.0.1');
   const port = Number(config.get<string>('PORT', '3000'));
-  await app.listen(port);
-  logger.log(`Point Blank Kuryo API rodando na porta ${port}`);
+  await app.listen(port, host);
+  logger.log(`Point Blank Kuryo API rodando em http://${host}:${port}`);
 }
 
 void bootstrap();

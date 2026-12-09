@@ -1,10 +1,10 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { PoolClient } from 'pg';
 import { AuthService } from './auth.service';
 import { DatabaseService } from '../database/database.service';
 import { MailService } from '../mail/mail.service';
-import { sha256Hex } from './password.util';
+import { hashPassword, sha256Hex } from './password.util';
 
 describe('AuthService', () => {
   let queryMock: jest.Mock;
@@ -184,5 +184,93 @@ describe('AuthService', () => {
     expect(res.message).toContain('Senha atualizada');
     expect(clientQueryMock).toHaveBeenCalledTimes(4);
     expect(clientQueryMock.mock.calls[2][0]).toContain('UPDATE public.players');
+  });
+
+  it('logs in scrypt user, rotates game token, and returns launcher connection info', async () => {
+    const hashed = await hashPassword('Password123');
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            player_id: '42',
+            login: 'KuryoPlayer',
+            player_name: 'KuryoNick',
+            legacy_password: 'old',
+            access_level: 0,
+            password_hash: hashed,
+            email_verified: true,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ ip: '35.198.36.35', port: 39190 }] });
+
+    const res = await service.login({ username: 'kuryoplayer', password: 'Password123' });
+
+    expect(res.username).toBe('KuryoPlayer');
+    expect(res.playerName).toBe('KuryoNick');
+    expect(res.token).toHaveLength(32);
+    expect(res.serverIp).toBe('35.198.36.35');
+    expect(res.authPort).toBe(39190);
+    expect(res.gameId).toBe('GarenaPB');
+  });
+
+  it('logs in legacy MD5 user (admin) without web_account_meta row', async () => {
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            player_id: '1',
+            login: 'admin',
+            player_name: 'zThanos',
+            legacy_password: '493ea5aa2f6275ee61343f82b0ad974b',
+            access_level: 6,
+            password_hash: null,
+            email_verified: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ ip: '35.198.36.35', port: 39190 }] });
+
+    const res = await service.login({ username: 'admin', password: 'nS7dmBJHyTcR74' });
+    expect(res.username).toBe('admin');
+    expect(res.emailVerified).toBe(true);
+    expect(res.token).toHaveLength(32);
+  });
+
+  it('rejects launcher login with invalid password', async () => {
+    const hashed = await hashPassword('Password123');
+    queryMock.mockResolvedValueOnce({
+      rows: [
+        {
+          player_id: '42',
+          login: 'KuryoPlayer',
+          player_name: '',
+          legacy_password: 'old',
+          access_level: 0,
+          password_hash: hashed,
+          email_verified: true,
+        },
+      ],
+    });
+
+    await expect(
+      service.login({ username: 'KuryoPlayer', password: 'WrongPassword' }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('returns launcher status with current gameserver IP and web URLs', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ ip: '35.198.36.35', port: 39190 }] });
+
+    const status = await service.getLauncherStatus();
+    expect(status).toEqual({
+      online: true,
+      serverName: 'Point Blank Kuryo',
+      serverIp: '35.198.36.35',
+      authPort: 39190,
+      registerUrl: 'https://kuryo.vercel.app/register',
+      forgotPasswordUrl: 'https://kuryo.vercel.app/forgot-password',
+    });
   });
 });

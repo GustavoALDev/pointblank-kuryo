@@ -1,8 +1,10 @@
+import * as crypto from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
   Logger,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DatabaseService } from '../database/database.service';
@@ -13,12 +15,14 @@ import {
   hashPassword,
   legacyPbMd5,
   sha256Hex,
+  verifyPassword,
 } from './password.util';
 import { RegisterDto } from './dto/register.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { ResendVerificationDto } from './dto/resend-verification.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { LoginDto } from './dto/login.dto';
 
 export interface RegisterResult {
   message: string;
@@ -29,6 +33,26 @@ export interface RegisterResult {
 
 export interface MessageResult {
   message: string;
+}
+
+export interface LoginResult {
+  username: string;
+  playerName: string;
+  token: string;
+  emailVerified: boolean;
+  serverIp: string;
+  authPort: number;
+  gameId: string;
+  gameArg: string;
+}
+
+export interface LauncherStatusResult {
+  online: boolean;
+  serverName: string;
+  serverIp: string;
+  authPort: number;
+  registerUrl: string;
+  forgotPasswordUrl: string;
 }
 
 @Injectable()
@@ -341,6 +365,97 @@ export class AuthService {
 
     return {
       message: 'Senha atualizada com sucesso!',
+    };
+  }
+
+  async login(dto: LoginDto): Promise<LoginResult> {
+    const identifier = dto.username.trim().toLowerCase();
+
+    const lookup = await this.db.query<{
+      player_id: string;
+      login: string;
+      player_name: string | null;
+      legacy_password: string;
+      access_level: number;
+      password_hash: string | null;
+      email_verified: boolean | null;
+    }>(
+      `SELECT p.player_id,
+              p.login,
+              p.player_name,
+              p.password AS legacy_password,
+              p.access_level,
+              m.password_hash,
+              m.email_verified
+       FROM public.players p
+       LEFT JOIN public.web_account_meta m ON m.player_id = p.player_id
+       WHERE LOWER(p.login) = $1 OR LOWER(p.email) = $1
+       LIMIT 1`,
+      [identifier],
+    );
+
+    if (lookup.rows.length === 0) {
+      throw new UnauthorizedException('Usuário ou senha inválidos.');
+    }
+
+    const user = lookup.rows[0];
+    let valid = false;
+    if (user.password_hash) {
+      valid = await verifyPassword(dto.password, user.password_hash);
+    } else {
+      const expected = Buffer.from((user.legacy_password ?? '').trim().toLowerCase(), 'utf8');
+      const actual = Buffer.from(legacyPbMd5(dto.password), 'utf8');
+      valid = expected.length === actual.length && crypto.timingSafeEqual(actual, expected);
+    }
+
+    if (!valid) {
+      throw new UnauthorizedException('Usuário ou senha inválidos.');
+    }
+
+    if (Number(user.access_level) < 0) {
+      throw new UnauthorizedException('Esta conta está bloqueada.');
+    }
+
+    const gameToken = generateGameToken();
+    await this.db.query(
+      `UPDATE public.players SET token = $1 WHERE player_id = $2`,
+      [gameToken, user.player_id],
+    );
+
+    const endpoint = await this.getAuthServerEndpoint();
+
+    return {
+      username: user.login,
+      playerName: user.player_name ?? '',
+      token: gameToken,
+      emailVerified: user.email_verified ?? true,
+      serverIp: endpoint.serverIp,
+      authPort: endpoint.authPort,
+      gameId: 'GarenaPB',
+      gameArg: '2501254001478',
+    };
+  }
+
+  async getLauncherStatus(): Promise<LauncherStatusResult> {
+    const endpoint = await this.getAuthServerEndpoint();
+    return {
+      online: true,
+      serverName: 'Point Blank Kuryo',
+      serverIp: endpoint.serverIp,
+      authPort: endpoint.authPort,
+      registerUrl: `${this.appWebUrl}/register`,
+      forgotPasswordUrl: `${this.appWebUrl}/forgot-password`,
+    };
+  }
+
+  private async getAuthServerEndpoint(): Promise<{ serverIp: string; authPort: number }> {
+    const res = await this.db.query<{ ip: string; port: number }>(
+      `SELECT ip, port FROM public.gameservers WHERE id = 0 LIMIT 1`,
+    );
+    const row = res.rows[0];
+    return {
+      serverIp: row?.ip ?? '127.0.0.1',
+      authPort: Number(row?.port ?? 39190),
     };
   }
 }

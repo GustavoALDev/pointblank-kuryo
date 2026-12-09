@@ -12,12 +12,43 @@ function escapeHtml(input: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export function resolveBrevoApiKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return '';
+  }
+  if (trimmed.startsWith('xkeysib-')) {
+    return trimmed;
+  }
+  try {
+    const decoded = Buffer.from(trimmed, 'base64').toString('utf8').trim();
+    const parsed = JSON.parse(decoded) as { api_key?: unknown };
+    if (typeof parsed?.api_key === 'string' && parsed.api_key.trim()) {
+      return parsed.api_key.trim();
+    }
+  } catch {
+    // Não é um token base64 JSON da Brevo MCP; segue com o valor original.
+  }
+  return trimmed;
+}
+
+export function parseFromAddress(fromAddress: string): { name?: string; email: string } {
+  const trimmed = fromAddress.trim();
+  const match = /^(.*?)\s*<([^<>@\s]+@[^<>@\s]+)>$/.exec(trimmed);
+  if (match) {
+    const cleanName = match[1].trim().replace(/^["']|["']$/g, '');
+    return cleanName ? { name: cleanName, email: match[2].trim() } : { email: match[2].trim() };
+  }
+  return { email: trimmed };
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
   private readonly driver: string;
   private readonly fromAddress: string;
   private readonly transporter: Transporter | null;
+  private readonly brevoApiKey: string;
 
   constructor(private readonly config: ConfigService) {
     this.driver = this.config.get<string>('MAIL_DRIVER', 'console').toLowerCase();
@@ -25,9 +56,13 @@ export class MailService {
       'MAIL_FROM',
       'Point Blank Kuryo <no-reply@example.com>',
     );
+    this.brevoApiKey = resolveBrevoApiKey(this.config.get<string>('BREVO_API_KEY', ''));
 
     const host = this.config.get<string>('SMTP_HOST', '').trim();
-    if (this.driver === 'smtp' && host) {
+    if (this.driver === 'brevo' && this.brevoApiKey) {
+      this.transporter = null;
+      this.logger.log('Envio de e-mails ativo via API HTTP da Brevo.');
+    } else if (this.driver === 'smtp' && host) {
       this.transporter = nodemailer.createTransport({
         host,
         port: Number(this.config.get<string>('SMTP_PORT', '587')),
@@ -41,7 +76,7 @@ export class MailService {
     } else {
       this.transporter = null;
       this.logger.warn(
-        'MAIL_DRIVER em modo console (sem SMTP configurado): links serão exibidos apenas no log.',
+        'MAIL_DRIVER em modo console (sem Brevo/SMTP configurado): links serão exibidos apenas no log.',
       );
     }
   }
@@ -105,6 +140,31 @@ export class MailService {
     html: string,
     actionUrl: string,
   ): Promise<void> {
+    if (this.driver === 'brevo' && this.brevoApiKey) {
+      const sender = parseFromAddress(this.fromAddress);
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          'api-key': this.brevoApiKey,
+        },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+          textContent: text,
+        }),
+      });
+
+      if (!response.ok) {
+        const bodyText = await response.text().catch(() => '');
+        throw new Error(`Brevo HTTP ${response.status}: ${bodyText.slice(0, 200)}`);
+      }
+      return;
+    }
+
     if (!this.transporter) {
       this.logger.log(`[DEV MAIL] Para: ${to} | Assunto: ${subject} | Link: ${actionUrl}`);
       return;

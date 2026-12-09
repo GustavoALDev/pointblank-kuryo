@@ -1,5 +1,4 @@
 export const environment = {
   production: true,
-  // Atualize para a URL HTTPS pública da API NestJS antes do deploy na Vercel
-  apiBaseUrl: 'https://SEU-DOMINIO-DA-API/api',
+  apiBaseUrl: 'https://35-198-36-35.sslip.io/api',
 };
