@@ -1,0 +1,14 @@
+{
+  "name": "pointblank-kuryo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Point Blank Kuryo - Portal de Contas (Angular + NestJS)",
+  "scripts": {
+    "install:all": "npm --prefix api install && npm --prefix web install",
+    "dev:api": "npm --prefix api run start:dev",
+    "dev:web": "npm --prefix web start",
+    "build:api": "npm --prefix api run build",
+    "build:web": "npm --prefix web run build",
+    "test:api": "npm --prefix api test"
+  }
+}

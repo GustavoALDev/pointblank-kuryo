@@ -1,0 +1,39 @@
+<main class="pb-shell">
+  <section class="pb-frame">
+    <div class="pb-topbar-accent"></div>
+
+    <header class="pb-header">
+      <div class="pb-brand">
+        <span class="pb-brand-badge">
+          <span class="pb-brand-dot"></span>
+          POINT BLANK KURYO
+        </span>
+      </div>
+      <h1 class="pb-title">Portal de Contas</h1>
+      <p class="pb-subtitle">Cadastro de jogadores e troca de senha por e-mail confirmado</p>
+
+      <nav class="pb-tabs" aria-label="Navegação principal">
+        <a
+          class="pb-tab"
+          routerLink="/register"
+          routerLinkActive="active"
+        >
+          Criar Conta
+        </a>
+        <a
+          class="pb-tab"
+          routerLink="/forgot-password"
+          routerLinkActive="active"
+        >
+          Trocar Senha
+        </a>
+      </nav>
+    </header>
+
+    <div class="pb-body">
+      <router-outlet />
+    </div>
+  </section>
+
+  <p class="pb-legal-note">Point Blank Kuryo • Servidor Privado entre Amigos</p>
+</main>

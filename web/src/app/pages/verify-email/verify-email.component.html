@@ -1,0 +1,55 @@
+<h2 class="pb-page-title">Confirmação de E-mail</h2>
+
+@if (status() === 'loading') {
+  <div class="pb-alert pb-alert-info">
+    {{ message() }}
+  </div>
+}
+
+@if (status() === 'success') {
+  <div class="pb-alert pb-alert-success">
+    {{ message() }}
+  </div>
+
+  <div class="pb-actions-stack">
+    <a class="pb-btn" style="text-decoration: none;" routerLink="/forgot-password">
+      Ir para Trocar Senha
+    </a>
+    <a class="pb-btn pb-btn-secondary" style="text-decoration: none;" routerLink="/register">
+      Voltar ao Cadastro
+    </a>
+  </div>
+}
+
+@if (status() === 'error') {
+  <div class="pb-alert pb-alert-error" style="margin-bottom: 18px;">
+    {{ message() }}
+  </div>
+
+  <form class="pb-form" [formGroup]="resendForm" (ngSubmit)="resend()" novalidate>
+    <div class="pb-field">
+      <label class="pb-label" for="resend-email">Reenviar confirmação para</label>
+      <input
+        id="resend-email"
+        class="pb-input"
+        [class.invalid]="resendForm.controls.email.invalid && resendForm.controls.email.touched"
+        type="email"
+        formControlName="email"
+        placeholder="seuemail@exemplo.com"
+      />
+      @if (resendForm.controls.email.invalid && resendForm.controls.email.touched) {
+        <span class="pb-error-text">Informe um e-mail válido.</span>
+      }
+    </div>
+
+    <button class="pb-btn" type="submit" [disabled]="resending()">
+      {{ resending() ? 'Enviando...' : 'Reenviar e-mail de confirmação' }}
+    </button>
+  </form>
+
+  @if (resendMessage(); as info) {
+    <div class="pb-alert pb-alert-info" style="margin-top: 14px;">
+      {{ info }}
+    </div>
+  }
+}

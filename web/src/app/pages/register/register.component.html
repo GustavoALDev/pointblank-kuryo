@@ -1,0 +1,136 @@
+@if (successInfo(); as info) {
+  <h2 class="pb-page-title">Conta criada com sucesso</h2>
+  <div class="pb-alert" [class.pb-alert-success]="info.emailSent" [class.pb-alert-info]="!info.emailSent">
+    <p style="margin: 0 0 8px;">
+      <strong>Usuário:</strong> {{ info.username }}<br />
+      <strong>E-mail:</strong> {{ info.email }}
+    </p>
+    <p style="margin: 0;">{{ info.message }}</p>
+  </div>
+
+  @if (resendMessage(); as msg) {
+    <div class="pb-alert pb-alert-info" style="margin-top: 12px;">
+      {{ msg }}
+    </div>
+  }
+
+  <div class="pb-actions-stack">
+    <button
+      type="button"
+      class="pb-btn pb-btn-secondary"
+      [disabled]="resending()"
+      (click)="resendConfirmation()"
+    >
+      {{ resending() ? 'Reenviando...' : 'Reenviar e-mail de confirmação' }}
+    </button>
+
+    <button type="button" class="pb-btn" (click)="resetForm()">
+      Criar outra conta
+    </button>
+  </div>
+} @else {
+  <h2 class="pb-page-title">Criar nova conta</h2>
+  <p class="pb-page-desc">
+    Preencha seus dados abaixo. Após o cadastro, enviaremos um link para confirmar seu e-mail e liberar a troca de senha.
+  </p>
+
+  @if (errorMessage(); as error) {
+    <div class="pb-alert pb-alert-error" style="margin-bottom: 16px;">
+      {{ error }}
+    </div>
+  }
+
+  <form class="pb-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <div class="pb-field">
+      <label class="pb-label" for="reg-username">Usuário</label>
+      <input
+        id="reg-username"
+        class="pb-input"
+        [class.invalid]="form.controls.username.invalid && form.controls.username.touched"
+        type="text"
+        formControlName="username"
+        autocomplete="username"
+        placeholder="Ex: KuryoPlayer"
+      />
+      @if (form.controls.username.invalid && form.controls.username.touched) {
+        <span class="pb-error-text">
+          Use de 3 a 20 caracteres (letras, números, ".", "_" ou "-").
+        </span>
+      }
+    </div>
+
+    <div class="pb-field">
+      <label class="pb-label" for="reg-email">E-mail</label>
+      <input
+        id="reg-email"
+        class="pb-input"
+        [class.invalid]="form.controls.email.invalid && form.controls.email.touched"
+        type="email"
+        formControlName="email"
+        autocomplete="email"
+        placeholder="seuemail@exemplo.com"
+      />
+      @if (form.controls.email.invalid && form.controls.email.touched) {
+        <span class="pb-error-text">Informe um e-mail válido.</span>
+      }
+    </div>
+
+    <div class="pb-field">
+      <label class="pb-label" for="reg-password">Senha</label>
+      <div class="pb-input-wrap">
+        <input
+          id="reg-password"
+          class="pb-input has-toggle"
+          [class.invalid]="form.controls.password.invalid && form.controls.password.touched"
+          [type]="showPassword() ? 'text' : 'password'"
+          formControlName="password"
+          autocomplete="new-password"
+          placeholder="Mínimo de 8 caracteres"
+        />
+        <button
+          type="button"
+          class="pb-toggle-btn"
+          (click)="showPassword.set(!showPassword())"
+        >
+          {{ showPassword() ? 'Ocultar' : 'Mostrar' }}
+        </button>
+      </div>
+      @if (form.controls.password.invalid && form.controls.password.touched) {
+        <span class="pb-error-text">A senha deve ter entre 8 e 72 caracteres.</span>
+      }
+    </div>
+
+    <div class="pb-field">
+      <label class="pb-label" for="reg-confirm">Confirmação da senha</label>
+      <div class="pb-input-wrap">
+        <input
+          id="reg-confirm"
+          class="pb-input has-toggle"
+          [class.invalid]="(form.controls.confirmPassword.invalid && form.controls.confirmPassword.touched) || passwordsMismatch"
+          [type]="showConfirmPassword() ? 'text' : 'password'"
+          formControlName="confirmPassword"
+          autocomplete="new-password"
+          placeholder="Repita a senha"
+        />
+        <button
+          type="button"
+          class="pb-toggle-btn"
+          (click)="showConfirmPassword.set(!showConfirmPassword())"
+        >
+          {{ showConfirmPassword() ? 'Ocultar' : 'Mostrar' }}
+        </button>
+      </div>
+      @if (passwordsMismatch) {
+        <span class="pb-error-text">As senhas não coincidem.</span>
+      }
+    </div>
+
+    <button class="pb-btn" type="submit" [disabled]="loading()">
+      {{ loading() ? 'Criando conta...' : 'Criar conta' }}
+    </button>
+  </form>
+
+  <p class="pb-footer-link">
+    Já tem conta? <a routerLink="/forgot-password">Trocar ou configurar senha</a>
+  </p>
+}
